@@ -11,6 +11,10 @@ curl -sL -o install_socks5.sh "https://raw.githubusercontent.com/Q303835/vps-too
 bash <(curl -fsSL https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads/main/install_dockge.sh)
 
 ```
+### 安装SSH防护fail2ban
+```
+bash <(curl -fsSL https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads/main/install_fail2ban.sh)
+```
 ### 修改主机名
 ```
 bash <(curl -fsSL https://raw.githubusercontent.com/Q303835/VPSbash/refs/heads/main/set-name.sh)
