@@ -36,6 +36,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads/m
 ### 青龙面板
 ```
 bash <(curl -fsSL https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads/main/qinglong/install-qinglong-debian.sh)
+```
 
 ### 安装GO
 ```
