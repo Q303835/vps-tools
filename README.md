@@ -33,6 +33,10 @@ bash <(curl -Ls https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads/m
 bash <(curl -Ls https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads/main/ssh/setup_ssh-password.sh)
 ```
 
+### 青龙面板
+```
+bash <(curl -fsSL https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads/main/qinglong/install-qinglong-debian.sh)
+
 ### 安装GO
 ```
 bash <(curl -Ls https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads/main/install_go.sh)
