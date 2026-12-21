@@ -40,6 +40,7 @@ OPT_FORCE_REAUTH=0
 OPT_YES=0
 OPT_DRY_RUN=0
 OPT_UNINSTALL=0
+OPT_INSTALL_ONLY=0
 
 TMP_INSTALLER=""
 TMP_KEYFILE=""
@@ -70,6 +71,7 @@ usage() {
   --force-reauth       已加入时也重新认证(改名/换账号/换 tag 时用,会重置 Tailscale 设置)
   --yes                跳过确认提示(授权密钥仍会交互询问,除非给了 --authkey-file/--login)
   --dry-run            只打印检测结果和将要执行的动作,不改动系统
+  --install-only       只安装并设开机自启,暂不加入 tailnet(账号还没注册时先装好)
   --uninstall          退出 tailnet 并卸载 Tailscale(回滚)
   -h, --help           显示本帮助
 EOF
@@ -89,6 +91,7 @@ while [ $# -gt 0 ]; do
     --force-reauth)   OPT_FORCE_REAUTH=1 ;;
     --yes|-y)         OPT_YES=1 ;;
     --dry-run)        OPT_DRY_RUN=1 ;;
+    --install-only)   OPT_INSTALL_ONLY=1 ;;
     --uninstall)      OPT_UNINSTALL=1 ;;
     -h|--help)        usage; exit 0 ;;
     *) die "不认识的参数: $1(用 --help 看用法)" ;;
@@ -202,7 +205,7 @@ start_service() {
     [ -S /var/run/tailscale/tailscaled.sock ] && return 0
     sleep 1; i=$((i+1))
   done
-  warn "tailscaled socket 等待超时还没出现,继续尝试加入;若失败请先查服务状态。"
+  warn "tailscaled socket 等待超时还没出现,继续执行;若失败请先查服务状态。"
   return 0
 }
 
@@ -302,6 +305,28 @@ main() {
     [ "$OPT_DRY_RUN" = 1 ] && { info "[dry-run] 将退出 tailnet 并卸载 Tailscale($OS_NAME/$ARCH)"; exit 0; }
     require_root "$@"
     do_uninstall
+  fi
+
+  if [ "$OPT_INSTALL_ONLY" = 1 ]; then
+    info "系统: $OS_NAME ($ARCH), init: $INIT"
+    if [ "$OPT_DRY_RUN" = 1 ]; then
+      info "[dry-run] 将只安装 Tailscale 并设开机自启,不加入 tailnet。未改动系统。"
+      exit 0
+    fi
+    require_root "$@"
+    if command -v tailscale >/dev/null 2>&1 && [ "$OPT_UPGRADE" = 0 ]; then
+      info "✅ 已装 tailscale: $(tailscale version 2>/dev/null | head -n1),未改动。"
+      start_service
+      info "账号准备好后,不带 --install-only 重跑本脚本即可加入。"
+      exit 0
+    fi
+    confirm "只安装 Tailscale 并设开机自启,暂不加入,继续?" || { info "已取消,系统未改动。"; exit 0; }
+    install_tailscale
+    command -v tailscale >/dev/null 2>&1 || die "安装后仍找不到 tailscale 命令,请把报错发出来排查。"
+    start_service
+    info "✅ 安装完成: $(tailscale version 2>/dev/null | head -n1),服务已设开机自启,尚未加入 tailnet。"
+    info "账号准备好后,不带 --install-only 重跑本脚本即可加入。"
+    exit 0
   fi
 
   # 机器名:参数 > 交互询问 > 当前主机名
