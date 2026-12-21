@@ -44,7 +44,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads/m
 ```
 
 ### 甲骨文云获取IPv6
-先运行脚本获取IPv6地址，再到甲骨文控制台子网路由表添加 `::/0` → Internet Gateway
+先运行脚本获取IPv6地址，再到甲骨文控制台 Subnet 的 Route Table 添加 `::/0` → Internet Gateway
 ```
 bash <(curl -fsSL https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads/main/fix-oracle-ipv6.sh)
 ```
