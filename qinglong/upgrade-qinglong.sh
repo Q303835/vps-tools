@@ -22,13 +22,14 @@ docker inspect "$CONTAINER" >/dev/null 2>&1 || { echo "❌ 找不到容器 $CONT
 
 IMAGE=$(docker inspect -f '{{.Config.Image}}' "$CONTAINER")
 COMPOSE_DIR=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$CONTAINER" 2>/dev/null || true)
+SERVICE=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$CONTAINER" 2>/dev/null || true)
 DATA_SRC=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/ql/data"}}{{.Source}}{{end}}{{end}}' "$CONTAINER")
 OLD_VER=$(docker exec "$CONTAINER" sh -c 'grep -m1 "\"version\"" /ql/package.json' 2>/dev/null | sed 's/[^0-9.]//g' || echo "未知")
 
 echo "容器: $CONTAINER"
 echo "镜像: $IMAGE"
 echo "当前版本: $OLD_VER"
-echo "compose 目录: ${COMPOSE_DIR:-（不是 compose 部署）}"
+echo "compose 目录: ${COMPOSE_DIR:-（不是 compose 部署）}（服务名: ${SERVICE:-未知}）"
 echo "data 目录: ${DATA_SRC:-（未找到 /ql/data 挂载）}"
 
 [ -n "$DATA_SRC" ] && [ -d "$DATA_SRC" ] || { echo "❌ data 不是宿主机目录挂载，升级会丢数据，已停止"; exit 1; }
@@ -55,10 +56,20 @@ cp -a "$DATA_SRC" "$BACKUP"
 echo "备份完成: $BACKUP"
 
 cd "$COMPOSE_DIR"
+# 镜像写死了版本号（如 whyour/qinglong:2.24.0-debian）时 pull 永远拉不到新版，改成滚动标签
+case "$IMAGE" in
+  whyour/qinglong:debian|whyour/qinglong:latest) ;;
+  whyour/qinglong:*)
+    echo "⚠️ 镜像写死了版本 $IMAGE，改成滚动标签 whyour/qinglong:debian（compose 已备份 .bak）"
+    for f in docker-compose.yml compose.yml docker-compose.yaml compose.yaml; do
+      [ -f "$f" ] && cp -a "$f" "$f.bak-$(date +%F-%H%M)" && sed -i 's|image:[[:space:]]*whyour/qinglong:[^[:space:]]*|image: whyour/qinglong:debian|' "$f"
+    done
+    ;;
+esac
 echo "== 拉取新镜像 =="
-docker compose pull
+docker compose pull ${SERVICE:+"$SERVICE"}
 echo "== 重建容器 =="
-docker compose up -d
+docker compose up -d ${SERVICE:+"$SERVICE"}
 
 echo "== 等待面板就绪 =="
 for i in $(seq 1 30); do
