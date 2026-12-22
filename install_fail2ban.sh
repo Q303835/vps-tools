@@ -1,26 +1,26 @@
 #!/bin/bash
 # ============================================================
 # fail2ban 一键安装 + 防 SSH 爆破配置
-# 规则：15 分钟内错 3 次，封 720 天（只封 sshd）
-#   findtime = 15m, maxretry = 3, bantime = 31d
+# 规则：15 分钟内错 8 次，封 720 天（只封 sshd）
+#   findtime = 15m, maxretry = 8, bantime = 720d
 #
 # 适用：Debian / Ubuntu（apt）、Oracle Linux / RHEL / Alma /
 #       Rocky / CentOS（dnf/yum，需 EPEL）
 # 用法：每台 VPS 上以 root 跑一次
 #   chmod +x install_fail2ban.sh
 #   ./install_fail2ban.sh
-#   想把自己的出口 IP 加白名单（防自己输错密码被封 31 天）：
+#   想把自己的出口 IP 加白名单（防自己输错密码被封 720 天）：
 #   ./install_fail2ban.sh 1.2.3.4
 #   多个 IP 用逗号隔开：./install_fail2ban.sh 1.2.3.4,5.6.7.8
 #
-# 注意：31 天很长，自己输错 3 次密码也会被封 31 天，
+# 注意：720 天很长，自己输错 8 次密码也会被封 720 天，
 # 解封要走控制台/VNC：fail2ban-client set sshd unbanip <你的IP>
 # ============================================================
 set -e
 
-BANTIME="31d"
+BANTIME="720d"
 FINDTIME="15m"
-MAXRETRY="3"
+MAXRETRY="8"
 MY_IP="${1:-}"
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -84,7 +84,7 @@ cat > /etc/fail2ban/jail.local <<EOF
 [DEFAULT]
 # 本机 + 白名单 IP 永不封
 ignoreip = ${IGNOREIP}
-# 15 分钟内错 3 次就封
+# 15 分钟内错 8 次就封
 findtime = ${FINDTIME}
 maxretry = ${MAXRETRY}
 # 封 720 天
@@ -107,4 +107,4 @@ fail2ban-client get sshd bantime
 fail2ban-client get sshd findtime
 fail2ban-client get sshd maxretry
 fail2ban-client status sshd
-echo "安装完成：15 分钟内错 3 次，封 31 天"
+echo "安装完成：15 分钟内错 8 次，封 720 天"
