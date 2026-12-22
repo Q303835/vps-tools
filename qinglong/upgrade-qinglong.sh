@@ -37,7 +37,12 @@ if [ -z "$COMPOSE_DIR" ] || { [ ! -f "$COMPOSE_DIR/docker-compose.yml" ] && [ ! 
   echo "❌ 没找到 compose 文件，这个脚本只支持 compose 部署，已停止"; exit 1
 fi
 
-BACKUP="${DATA_SRC}.bak-$(date +%F-%H%M)"
+if [ -z "$SERVICE" ]; then
+  echo "❌ 没探测到 compose 服务名，为避免连带重启同 compose 的其他服务，已停止"; exit 1
+fi
+
+BACKUP="${DATA_SRC}.bak-$(date +%F-%H%M%S)"
+[ -e "$BACKUP" ] && BACKUP="${BACKUP}-$$"
 echo "备份到: $BACKUP"
 
 if [ "$DRY_RUN" = 1 ]; then
@@ -62,8 +67,15 @@ case "$IMAGE" in
   whyour/qinglong:*)
     echo "⚠️ 镜像写死了版本 $IMAGE，改成滚动标签 whyour/qinglong:debian（compose 已备份 .bak）"
     for f in docker-compose.yml compose.yml docker-compose.yaml compose.yaml; do
-      [ -f "$f" ] && cp -a "$f" "$f.bak-$(date +%F-%H%M)" && sed -i 's|image:[[:space:]]*whyour/qinglong:[^[:space:]]*|image: whyour/qinglong:debian|' "$f"
+      if [ -f "$f" ] && grep -q 'whyour/qinglong:' "$f"; then
+        cp -a "$f" "$f.bak-$(date +%F-%H%M%S)"
+        sed -i "s|image:[[:space:]]*[\"']\{0,1\}whyour/qinglong:[^[:space:]\"']*[\"']\{0,1\}|image: whyour/qinglong:debian|" "$f"
+      fi
     done
+    if ! grep -qs 'image:[[:space:]]*whyour/qinglong:debian' docker-compose.yml compose.yml docker-compose.yaml compose.yaml; then
+      echo "❌ compose 里没改成滚动标签（镜像写法可能特殊），已停止，请手动把镜像改成 whyour/qinglong:debian 后重跑"
+      exit 1
+    fi
     ;;
 esac
 echo "== 拉取新镜像 =="
@@ -71,16 +83,32 @@ docker compose pull ${SERVICE:+"$SERVICE"}
 echo "== 重建容器 =="
 docker compose up -d ${SERVICE:+"$SERVICE"}
 
+# 容器重建后 apt 装的 Linux 依赖会丢，确保 extra.sh 里有，重启自动重装
+if ! docker exec "$CONTAINER" sh -c 'grep -q "chromium" /ql/data/config/extra.sh' 2>/dev/null; then
+  echo "⚠️ extra.sh 里没有 Chromium 安装命令，已补上（以后重启自动装）"
+  docker exec "$CONTAINER" sh -c 'echo "apt-get update && apt-get install -y chromium chromium-driver fonts-wqy-zenhei" >> /ql/data/config/extra.sh'
+fi
+if ! docker exec "$CONTAINER" sh -c 'command -v chromium >/dev/null && command -v chromedriver >/dev/null' 2>/dev/null; then
+  echo "== 补装 Chromium/驱动/中文字体（重建容器后丢失）=="
+  docker exec "$CONTAINER" sh -c 'apt-get update && apt-get install -y chromium chromium-driver fonts-wqy-zenhei'
+fi
+
 echo "== 等待面板就绪 =="
+READY=0
 for i in $(seq 1 30); do
   if docker exec "$CONTAINER" sh -c 'wget -qO- http://127.0.0.1:5700 >/dev/null 2>&1 || curl -sf http://127.0.0.1:5700 >/dev/null 2>&1'; then
+    READY=1
     break
   fi
   sleep 5
-  [ "$i" = 30 ] && echo "⚠️ 等了 150 秒面板还没响应，看日志: docker logs $CONTAINER"
 done
+[ "$READY" = 1 ] || echo "⚠️ 等了 150 秒面板还没响应，看日志: docker logs $CONTAINER"
 
 NEW_VER=$(docker exec "$CONTAINER" sh -c 'grep -m1 "\"version\"" /ql/package.json' 2>/dev/null | sed 's/[^0-9.]//g' || echo "未知")
-echo "✅ 升级完成: $OLD_VER -> $NEW_VER"
+if [ "$NEW_VER" = "$OLD_VER" ]; then
+  echo "⚠️ 版本未变化: $OLD_VER -> $NEW_VER（可能已是最新版，或镜像仍写死版本，请检查 compose 里的 image）"
+else
+  echo "✅ 升级完成: $OLD_VER -> $NEW_VER"
+fi
 echo "备份保留在 $BACKUP，确认任务/环境变量正常后可删除。"
-echo "回滚: cd $COMPOSE_DIR && docker compose down && rm -rf \"$DATA_SRC\" && mv \"$BACKUP\" \"$DATA_SRC\"，再把 compose 里镜像改回旧版后 docker compose up -d"
+echo "回滚（只停青龙服务，不动同 compose 的其他服务）: cd $COMPOSE_DIR && docker compose stop $SERVICE && mv \"$DATA_SRC\" \"${DATA_SRC}.failed-$(date +%F-%H%M%S)\" && mv \"$BACKUP\" \"$DATA_SRC\"，再把 compose 里镜像改回旧版后 docker compose up -d $SERVICE"
