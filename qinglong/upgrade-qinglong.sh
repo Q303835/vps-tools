@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# 青龙面板一键升级：备份 data -> 拉新镜像 -> 重建容器 -> 验证版本
+# 用法: bash upgrade-qinglong.sh [--dry-run] [--yes] [--container 容器名]
+# 自动探测 compose 目录和 data 挂载路径，不写死机器信息。
+set -euo pipefail
+
+CONTAINER="qinglong"
+DRY_RUN=0
+ASSUME_YES=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    --yes|-y) ASSUME_YES=1 ;;
+    --container) shift; CONTAINER="${1:?--container 需要容器名}" ;;
+    *) echo "未知参数: $1"; exit 1 ;;
+  esac
+  shift
+done
+
+command -v docker >/dev/null || { echo "❌ 没装 docker"; exit 1; }
+docker inspect "$CONTAINER" >/dev/null 2>&1 || { echo "❌ 找不到容器 $CONTAINER"; exit 1; }
+
+IMAGE=$(docker inspect -f '{{.Config.Image}}' "$CONTAINER")
+COMPOSE_DIR=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$CONTAINER" 2>/dev/null || true)
+DATA_SRC=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/ql/data"}}{{.Source}}{{end}}{{end}}' "$CONTAINER")
+OLD_VER=$(docker exec "$CONTAINER" sh -c 'grep -m1 "\"version\"" /ql/package.json' 2>/dev/null | sed 's/[^0-9.]//g' || echo "未知")
+
+echo "容器: $CONTAINER"
+echo "镜像: $IMAGE"
+echo "当前版本: $OLD_VER"
+echo "compose 目录: ${COMPOSE_DIR:-（不是 compose 部署）}"
+echo "data 目录: ${DATA_SRC:-（未找到 /ql/data 挂载）}"
+
+[ -n "$DATA_SRC" ] && [ -d "$DATA_SRC" ] || { echo "❌ data 不是宿主机目录挂载，升级会丢数据，已停止"; exit 1; }
+if [ -z "$COMPOSE_DIR" ] || { [ ! -f "$COMPOSE_DIR/docker-compose.yml" ] && [ ! -f "$COMPOSE_DIR/compose.yml" ] && [ ! -f "$COMPOSE_DIR/docker-compose.yaml" ] && [ ! -f "$COMPOSE_DIR/compose.yaml" ]; }; then
+  echo "❌ 没找到 compose 文件，这个脚本只支持 compose 部署，已停止"; exit 1
+fi
+
+BACKUP="${DATA_SRC}.bak-$(date +%F-%H%M)"
+echo "备份到: $BACKUP"
+
+if [ "$DRY_RUN" = 1 ]; then
+  echo "（dry-run，不执行）将备份 data、docker compose pull、up -d 重建并验证版本"
+  exit 0
+fi
+
+if [ "$ASSUME_YES" != 1 ]; then
+  printf "确认升级？面板会中断一两分钟 [y/N] "
+  read -r ans
+  case "$ans" in y|Y|yes) ;; *) echo "已取消"; exit 0 ;; esac
+fi
+
+echo "== 备份 data =="
+cp -a "$DATA_SRC" "$BACKUP"
+echo "备份完成: $BACKUP"
+
+cd "$COMPOSE_DIR"
+echo "== 拉取新镜像 =="
+docker compose pull
+echo "== 重建容器 =="
+docker compose up -d
+
+echo "== 等待面板就绪 =="
+for i in $(seq 1 30); do
+  if docker exec "$CONTAINER" sh -c 'wget -qO- http://127.0.0.1:5700 >/dev/null 2>&1 || curl -sf http://127.0.0.1:5700 >/dev/null 2>&1'; then
+    break
+  fi
+  sleep 5
+  [ "$i" = 30 ] && echo "⚠️ 等了 150 秒面板还没响应，看日志: docker logs $CONTAINER"
+done
+
+NEW_VER=$(docker exec "$CONTAINER" sh -c 'grep -m1 "\"version\"" /ql/package.json' 2>/dev/null | sed 's/[^0-9.]//g' || echo "未知")
+echo "✅ 升级完成: $OLD_VER -> $NEW_VER"
+echo "备份保留在 $BACKUP，确认任务/环境变量正常后可删除。"
+echo "回滚: cd $COMPOSE_DIR && docker compose down && rm -rf \"$DATA_SRC\" && mv \"$BACKUP\" \"$DATA_SRC\"，再把 compose 里镜像改回旧版后 docker compose up -d"

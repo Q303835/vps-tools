@@ -48,3 +48,9 @@ bash <(curl -Ls https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads/m
 ```
 bash <(curl -fsSL https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads/main/fix-oracle-ipv6.sh)
 ```
+
+### 青龙面板升级
+自动探测 compose 目录和 data 路径，先备份再拉新镜像重建，升级前后打印版本
+```
+bash <(curl -fsSL https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads/main/qinglong/upgrade-qinglong.sh)
+```
