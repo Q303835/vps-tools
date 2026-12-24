@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 # Oracle Cloud idle-instance keepalive: hold CPU and memory utilization
 # above the Always Free idle threshold (all of CPU/network/memory < 20%
-# over 7 days). Defaults: CPU 30% of all cores, memory 30% of total RAM.
+# over 7 days). Utilization fluctuates instead of sitting on a flat line:
+# CPU random-walks 23-45% of all cores, memory 23-38% of total RAM.
 # Both scripts recompute cores/RAM at container start, so they adapt
 # automatically after an instance resize + reboot.
 #
 # Usage:
 #   bash install-keepalive.sh
-#   CPU_PERCENT=25 MEM_PERCENT=25 bash install-keepalive.sh
+#   CPU_MIN_PERCENT=25 CPU_MAX_PERCENT=50 MEM_MIN_PERCENT=25 MEM_MAX_PERCENT=40 bash install-keepalive.sh
 # Uninstall:
 #   cd /opt/stacks/keepalive && docker compose down
 set -euo pipefail
 
-CPU_PERCENT="${CPU_PERCENT:-30}"
-MEM_PERCENT="${MEM_PERCENT:-30}"
+CPU_MIN_PERCENT="${CPU_MIN_PERCENT:-23}"
+CPU_MAX_PERCENT="${CPU_MAX_PERCENT:-45}"
+MEM_MIN_PERCENT="${MEM_MIN_PERCENT:-23}"
+MEM_MAX_PERCENT="${MEM_MAX_PERCENT:-38}"
 STACK_DIR="${STACK_DIR:-/opt/stacks/keepalive}"
 RAW_BASE="${RAW_BASE:-https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads/main/keepalive}"
 # For local testing: KEEPALIVE_SRC_DIR=/path/to/keepalive bash install-keepalive.sh
@@ -24,10 +27,13 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
-case "$CPU_PERCENT" in ''|*[!0-9]*) echo "CPU_PERCENT 必须是整数: $CPU_PERCENT" >&2; exit 1;; esac
-case "$MEM_PERCENT" in ''|*[!0-9]*) echo "MEM_PERCENT 必须是整数: $MEM_PERCENT" >&2; exit 1;; esac
-if [ "$CPU_PERCENT" -lt 1 ] || [ "$CPU_PERCENT" -gt 90 ] || [ "$MEM_PERCENT" -lt 1 ] || [ "$MEM_PERCENT" -gt 80 ]; then
-  echo "百分比超出安全范围 (CPU 1-90, MEM 1-80)" >&2
+for v in CPU_MIN_PERCENT CPU_MAX_PERCENT MEM_MIN_PERCENT MEM_MAX_PERCENT; do
+  eval "val=\$$v"
+  case "$val" in ''|*[!0-9]*) echo "$v 必须是整数: $val" >&2; exit 1;; esac
+done
+if [ "$CPU_MIN_PERCENT" -lt 1 ] || [ "$CPU_MAX_PERCENT" -gt 90 ] || [ "$CPU_MIN_PERCENT" -ge "$CPU_MAX_PERCENT" ] \
+   || [ "$MEM_MIN_PERCENT" -lt 1 ] || [ "$MEM_MAX_PERCENT" -gt 80 ] || [ "$MEM_MIN_PERCENT" -ge "$MEM_MAX_PERCENT" ]; then
+  echo "百分比范围不合法 (CPU 1-90, MEM 1-80, 且下限须小于上限)" >&2
   exit 1
 fi
 
@@ -72,13 +78,15 @@ for f in compose.yaml cpu_keepalive.py mem_keepalive.py; do
 done
 
 cat > "$STACK_DIR/.env" <<EOF
-CPU_PERCENT=$CPU_PERCENT
-MEM_PERCENT=$MEM_PERCENT
+CPU_MIN_PERCENT=$CPU_MIN_PERCENT
+CPU_MAX_PERCENT=$CPU_MAX_PERCENT
+MEM_MIN_PERCENT=$MEM_MIN_PERCENT
+MEM_MAX_PERCENT=$MEM_MAX_PERCENT
 EOF
 
-echo "部署到 $STACK_DIR (CPU ${CPU_PERCENT}%, MEM ${MEM_PERCENT}%)"
+echo "部署到 $STACK_DIR (CPU ${CPU_MIN_PERCENT}-${CPU_MAX_PERCENT}% 波动, MEM ${MEM_MIN_PERCENT}-${MEM_MAX_PERCENT}% 波动)"
 cd "$STACK_DIR"
-$COMPOSE up -d
+$COMPOSE up -d --force-recreate
 sleep 5
 $COMPOSE ps
 echo "--- 占用 (docker stats 的 CPU% 是单核口径, 除以核数才是整机占比) ---"

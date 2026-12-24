@@ -4,7 +4,8 @@ services:
     container_name: cpu-keepalive
     restart: unless-stopped
     environment:
-      CPU_PERCENT: "${CPU_PERCENT:-30}"
+      CPU_MIN_PERCENT: "${CPU_MIN_PERCENT:-23}"
+      CPU_MAX_PERCENT: "${CPU_MAX_PERCENT:-45}"
     volumes:
       - ./cpu_keepalive.py:/app/cpu_keepalive.py:ro
     command: ["python3", "-u", "/app/cpu_keepalive.py"]
@@ -19,7 +20,8 @@ services:
     container_name: mem-keepalive
     restart: unless-stopped
     environment:
-      MEM_PERCENT: "${MEM_PERCENT:-30}"
+      MEM_MIN_PERCENT: "${MEM_MIN_PERCENT:-23}"
+      MEM_MAX_PERCENT: "${MEM_MAX_PERCENT:-38}"
     volumes:
       - ./mem_keepalive.py:/app/mem_keepalive.py:ro
     command: ["python3", "-u", "/app/mem_keepalive.py"]
