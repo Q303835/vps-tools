@@ -54,3 +54,9 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads
 ```
 bash <(curl -fsSL https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads/main/qinglong/upgrade-qinglong.sh)
 ```
+
+### 甲骨文保活 (CPU/内存)
+两个 Docker 容器保持 CPU 和内存约 30%，防止 Always Free 实例因闲置被回收，升配后自动适配
+```
+bash <(curl -fsSL https://raw.githubusercontent.com/Q303835/vps-tools/refs/heads/main/keepalive/install-keepalive.sh)
+```

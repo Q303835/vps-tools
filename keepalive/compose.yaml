@@ -1,0 +1,30 @@
+services:
+  cpu-keepalive:
+    image: python:3.13-alpine
+    container_name: cpu-keepalive
+    restart: unless-stopped
+    environment:
+      CPU_PERCENT: "${CPU_PERCENT:-30}"
+    volumes:
+      - ./cpu_keepalive.py:/app/cpu_keepalive.py:ro
+    command: ["python3", "-u", "/app/cpu_keepalive.py"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "2"
+
+  mem-keepalive:
+    image: python:3.13-alpine
+    container_name: mem-keepalive
+    restart: unless-stopped
+    environment:
+      MEM_PERCENT: "${MEM_PERCENT:-30}"
+    volumes:
+      - ./mem_keepalive.py:/app/mem_keepalive.py:ro
+    command: ["python3", "-u", "/app/mem_keepalive.py"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "2"
