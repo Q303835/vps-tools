@@ -56,6 +56,9 @@ if __name__ == "__main__":
                 buf[i] = (buf[i] + 1) & 0xFF
             touch_idx += 1
 
+        if len(chunks) < MIN_PCT:
+            continue  # ramp up to the floor quickly on startup
+
         if time.time() >= next_walk:
             desired = max(MIN_PCT, min(MAX_PCT,
                                        desired + random.uniform(-6, 6)))
